@@ -8,6 +8,7 @@ Qo'shimcha:
 - **Izohlar:** Instagram'dagi yangi izohni Telegram'ga javob qoralamasi bilan yuboradi. Javob faqat siz «✅ Javobni yuborish»ni bossangiz chiqadi. Izohni yashirish va o'chirish, post ostidagi izohlarni yopish ham botda.
 - **Direct:** yangi xabarni javob qoralamasi bilan yuboradi, javob faqat siz bossangiz ketadi.
 - **Claude ulanishi:** botni Claude'ga connector qilib ulasangiz, Instagram'ni chatda boshqarasiz (8-qadam).
+- **Postni o'chirish:** Instagram'ni Facebook sahifaga ulasangiz, `/postlar` dagi tugma bilan postni o'chirasiz (9-qadam).
 
 **Eng qisqa yo'l:** 1–3-qadamlarda bot tokeni va Instagram tokenini oling, keyin serverda bitta buyruq bilan o'rnating (4-qadam). Skript hamma sozlamani o'zi so'raydi, kodga kirish shart emas.
 
@@ -161,15 +162,35 @@ Bot ichida Claude uchun MCP server bor. Ulasangiz, Claude chatida «oxirgi postl
 
 Xavfsizlik:
 - Bu manzil parol kabi: chatga, Telegram'ga yoki GitHub'ga yozmang. Yangi kalit uchun `.env` dagi `MCP_SECRET` ni o'chirib, `install.sh` ni qayta ishga tushiring.
-- Claude **post, story, izohga javob, Direct javobi va izohni o'chirish**ni o'zi chiqara olmaydi: bular Telegram'ga tasdiqlash uchun keladi.
+- Claude **post, story, izohga javob, Direct javobi, izohni va postni o'chirish**ni o'zi bajara olmaydi: bular Telegram'ga tasdiqlash uchun keladi.
 - Claude darhol qila oladigani faqat qaytariladigan amallar: izohni yashirish yoki ko'rsatish, post izohlarini yopish yoki ochish, navbatdagi post matnini o'zgartirish yoki navbatdan olib tashlash. Har biri haqida Telegram'ga xabar keladi.
 - Claude post uchun faylni faqat ochiq **https** manzildan oladi (server ichki tarmog'iga so'rov yubormaydi), 100 MB gacha.
+
+## 9-qadam. Postlarni o'chirish (Facebook orqali, ixtiyoriy)
+
+Instagram API postni faqat **Facebook Login** orqali o'chiradi. Boshqa hamma narsa (post, izoh, Direct) avvalgidek Instagram tokeni bilan ishlaydi, bu qadam faqat o'chirish uchun.
+
+1. **Instagram'ni Facebook sahifaga ulang.** Instagram ilovasi → Profilni tahrirlash → **Sahifa** → Chop.et Facebook sahifasini tanlang (yo'q bo'lsa, shu yerda yarating). Yoki Facebook sahifa → Sozlamalar → **Bog'langan akkauntlar** → Instagram → Ulash.
+2. **Meta app'ga Facebook Login qo'shing.** developers.facebook.com → app'ingiz → **Use cases** → «Manage messaging & content on Instagram» → Customize → **API setup with Facebook login**. Ruxsatlar: `instagram_basic`, `instagram_manage_contents`, `pages_show_list`, `pages_read_engagement`.
+3. **App ID va App Secret.** App settings → Basic. App Secret faqat `install.sh` da bir marta kiritiladi va saqlanmaydi.
+4. **Facebook token.** developers.facebook.com/tools/explorer (Graph API Explorer) → Meta App: o'zingizniki → **User Token** → yuqoridagi 4 ta ruxsatni qo'shing → **Generate Access Token** → Facebook'da sahifani tanlab ruxsat bering → tokenni nusxalang. Tokenni faqat serverdagi `install.sh` ga kiriting, chatga yozmang.
+5. `sudo bash install.sh` → «Postlarni o'chirish (Facebook orqali) yoqilsinmi?» → **ha**, keyin App ID, App Secret va tokenni kiriting. Skript tokenni 60 kunlikka almashtiradi, Instagram ulangan sahifani o'zi topadi va `.env` ga saqlaydi.
+
+Ishlatish:
+- Telegram'da `/postlar` → post ostidagi **🗑 Postni o'chirish** → **Ha, Instagram'dan o'chirish**. O'chgan post qaytarilmaydi.
+- Claude'dan «shu postni o'chir» desangiz, Telegram'ga tasdiq so'rovi keladi; o'zi o'chirmaydi.
+
+Bilish kerak:
+- Karuselning bitta rasmini o'chirib bo'lmaydi, faqat butun albom o'chadi. Reklama qilingan postlar o'chmaydi.
+- Facebook tokeni taxminan **60 kun** ishlaydi. Keyin o'chirish xato beradi: `install.sh` ni qayta ishga tushirib, «Facebook tokenini yangilaysizmi?» ga **ha** deng.
+- Sahifa topilmasa: Instagram rostdan sahifaga ulanganini tekshiring. Sahifa Business portfoliodagi bo'lsa, Explorer'da `business_management` ruxsatini ham qo'shing.
+- Direct xabarlar Instagram tokeni bilan qoladi: Facebook orqali Direct uchun Meta tasdiqlagan (verified) biznes kerak.
 
 ## Instagram API nima qila olmaydi
 
 Meta API'sining o'zi quyidagilarga ruxsat bermaydi, shuning uchun bot ham qila olmaydi:
 - Joylangan postning matnini tahrirlash (faqat izohlarni yopish/ochish mumkin).
-- Postni o'chirish: faqat «Instagram API with **Facebook** Login» orqali, akkaunt Facebook sahifaga ulangan bo'lsa. Hozirgi bot Instagram Login'da ishlaydi.
+- Postni o'chirish faqat Facebook orqali (9-qadam); karuselning bitta rasmini o'chirib bo'lmaydi.
 - Profil (bio, rasm, nom), obuna bo'lish, layk bosish, reklama, odam belgilash (tag).
 
 ---
@@ -224,6 +245,7 @@ Asosiy sozlamalarni `install.sh` so'raydi. Quyidagilarni kerak bo'lsa `/opt/chop
 | `DMS_ENABLED` | `0` — Direct kuzatilmaydi (standart `1`) |
 | `DMS_POLL_MINUTES` | Direct necha daqiqada tekshirilsin (5) |
 | `MCP_SECRET` | Claude ulanishi kaliti; bo'sh bo'lsa ulanish o'chiq |
+| `FB_PAGE_TOKEN`, `FB_USER_TOKEN` | Postni o'chirish uchun Facebook tokenlari (`install.sh` yozadi); bo'sh bo'lsa o'chirish o'chiq |
 
 ## Dasturchi uchun
 

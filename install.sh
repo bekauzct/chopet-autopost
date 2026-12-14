@@ -270,6 +270,91 @@ if [[ -n $IG_ACCESS_TOKEN ]]; then
     IG_USER_ID=$(ask "Instagram user ID (avtomatik topildi)" "$IG_USER_ID")
 fi
 
+# ---------- 4b. Facebook orqali postni o'chirish (ixtiyoriy) ----------
+FB_API_VERSION=$(get_env FB_API_VERSION); FB_API_VERSION=${FB_API_VERSION:-v25.0}
+FB_APP_ID=$(get_env FB_APP_ID)
+FB_PAGE_ID=$(get_env FB_PAGE_ID)
+FB_PAGE_TOKEN=$(get_env FB_PAGE_TOKEN)
+FB_USER_TOKEN=$(get_env FB_USER_TOKEN)
+info "Instagram API postni faqat Facebook orqali o'chiradi (qo'llanma 9-qadam). Bu ixtiyoriy."
+info "Kerak: Instagram Facebook sahifaga ulangan bo'lsin."
+if yesno "Postlarni o'chirish (Facebook orqali) yoqilsinmi?" "$([[ -n $FB_PAGE_TOKEN ]] && echo ha || echo yoq)"; then
+    if [[ -n $FB_PAGE_TOKEN ]] && ! yesno "Facebook tokenini yangilaysizmi? (60 kunda bir marta kerak)" yoq; then
+        info "Facebook ulanishi o'zgarmadi."
+    else
+        FB_PAGE_TOKEN=""; FB_USER_TOKEN=""
+        while true; do
+            FB_APP_ID=$(ask "Meta App ID (App settings → Basic)" "$FB_APP_ID")
+            fb_secret=$(ask_secret "Meta App Secret (faqat hozir ishlatiladi, saqlanmaydi)" "")
+            fb_short=$(ask_secret "Graph API Explorer'dagi Facebook token" "")
+            fb_long=""
+            if [[ -n $FB_APP_ID && -n $fb_secret && -n $fb_short ]]; then
+                http_get "https://graph.facebook.com/$FB_API_VERSION/oauth/access_token?grant_type=fb_exchange_token&client_id=$FB_APP_ID&client_secret=$fb_secret&fb_exchange_token=$fb_short"
+                fb_long=$(printf '%s' "$HTTP_BODY" | json access_token 2>/dev/null || true)
+                if [[ -z $fb_long ]]; then
+                    msg=$(printf '%s' "$HTTP_BODY" | json error message 2>/dev/null || true)
+                    warn "tokenni almashtirib bo'lmadi ($HTTP_CODE${msg:+: $msg})."
+                fi
+            else
+                warn "uchala qiymat ham kerak."
+            fi
+            fb_secret=""; fb_short=""
+            if [[ -n $fb_long ]]; then
+                http_get "https://graph.facebook.com/$FB_API_VERSION/me/permissions?access_token=$fb_long"
+                if ! printf '%s' "$HTTP_BODY" | python3 -c '
+import json, sys
+d = json.load(sys.stdin).get("data", [])
+sys.exit(0 if any(p.get("permission") == "instagram_manage_contents" and p.get("status") == "granted" for p in d) else 1)' 2>/dev/null; then
+                    warn "tokenda instagram_manage_contents ruxsati yo'q (qo'llanma 9-qadam)."
+                    fb_long=""
+                fi
+            fi
+            if [[ -n $fb_long ]]; then
+                http_get "https://graph.facebook.com/$FB_API_VERSION/me/accounts?fields=id,name,access_token,instagram_business_account&limit=100&access_token=$fb_long"
+                # har qator: sahifa_id <TAB> nomi <TAB> ig_id <TAB> sahifa_tokeni (faqat IG ulangan sahifalar)
+                pages=$(printf '%s' "$HTTP_BODY" | python3 -c '
+import json, sys
+for p in json.load(sys.stdin).get("data", []):
+    ig = (p.get("instagram_business_account") or {}).get("id")
+    if ig and p.get("access_token"):
+        print("\t".join([p["id"], p.get("name", "").replace("\t", " "), ig, p["access_token"]]))' 2>/dev/null || true)
+                pick=""
+                if [[ -n $IG_USER_ID ]]; then
+                    pick=$(printf '%s\n' "$pages" | awk -F'\t' -v ig="$IG_USER_ID" '$3 == ig' | head -n1)
+                fi
+                n=$(printf '%s' "$pages" | grep -c . || true)
+                if [[ -z $pick && $n == 1 ]]; then
+                    pick=$pages
+                    [[ -n $IG_USER_ID ]] && warn "sahifaga ulangan Instagram ID ($(printf '%s' "$pick" | cut -f3)) yuqoridagidan farq qiladi. To'g'ri akkauntmi, tekshiring."
+                elif [[ -z $pick && $n -gt 1 ]]; then
+                    info "Instagram ulangan sahifalar:"
+                    printf '%s\n' "$pages" | awk -F'\t' '{printf "      %d) %s (Instagram ID %s)\n", NR, $2, $3}' >"$TTY"
+                    k=$(ask "Qaysi sahifa? (raqam)" "1")
+                    [[ $k =~ ^[0-9]+$ ]] && pick=$(printf '%s\n' "$pages" | sed -n "${k}p")
+                fi
+                if [[ -n $pick ]]; then
+                    FB_PAGE_ID=$(printf '%s' "$pick" | cut -f1)
+                    FB_PAGE_TOKEN=$(printf '%s' "$pick" | cut -f4)
+                    FB_USER_TOKEN=$fb_long
+                    info "Facebook sahifa: $(printf '%s' "$pick" | cut -f2). Postni o'chirish yoqildi."
+                    info "Facebook tokeni ~60 kun ishlaydi. Keyin install.sh ni qayta ishga tushirib yangilang."
+                    break
+                fi
+                warn "Instagram ulangan Facebook sahifa topilmadi. Instagram'ni sahifaga ulang (qo'llanma 9-qadam)."
+            fi
+            fb_long=""
+            if ! yesno "Qaytadan urinasizmi?" ha; then
+                FB_PAGE_TOKEN=""; FB_USER_TOKEN=""; FB_PAGE_ID=""
+                info "Postni o'chirish o'chiq qoldi."
+                break
+            fi
+        done
+        fb_long=""; pages=""; pick=""
+    fi
+else
+    FB_PAGE_TOKEN=""; FB_USER_TOKEN=""; FB_PAGE_ID=""
+fi
+
 # ---------- 5. Port va HTTPS manzil ----------
 say "5/7 Port va HTTPS manzil"
 WEB_PORT=$(get_env WEB_PORT)
@@ -510,6 +595,11 @@ tmp=$(mktemp)
     echo "DMS_ENABLED=$(keep DMS_ENABLED 1)"
     echo "DMS_POLL_MINUTES=$(keep DMS_POLL_MINUTES 5)"
     echo "MCP_SECRET=$MCP_SECRET"
+    echo "FB_API_VERSION=$FB_API_VERSION"
+    echo "FB_APP_ID=$FB_APP_ID"
+    echo "FB_PAGE_ID=$FB_PAGE_ID"
+    echo "FB_PAGE_TOKEN=$FB_PAGE_TOKEN"
+    echo "FB_USER_TOKEN=$FB_USER_TOKEN"
 } >"$tmp"
 install -m 640 -o root -g "$APP_USER" "$tmp" "$ENV_FILE"
 rm -f "$tmp"

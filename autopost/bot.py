@@ -38,7 +38,7 @@ HELP = (
     "/izoh 12 — 12-postning izohini o'zgartirish\n"
     "/ochir 12 — 12-postni navbatdan o'chirish\n"
     "/statistika — statistikani hozir yig'ib jadvalga yozish\n"
-    "/postlar — Instagram'dagi oxirgi postlar, izohlarni yopish yoki ochish\n"
+    "/postlar — Instagram'dagi oxirgi postlar: izohlarni yopish yoki ochish, postni o'chirish (Facebook ulangan bo'lsa)\n"
     "/hisob — obunachilar va postlar soni\n"
     "/story — keyingi yuborgan faylingiz story bo'ladi\n"
     "/bekor — izoh yozishni bekor qilish"
@@ -120,6 +120,20 @@ class TelegramNotifier:
                                     disable_web_page_preview=True)
 
 
+def delete_confirm_buttons(media_id: str) -> Buttons:
+    return [[("🗑 Ha, Instagram'dan o'chirish", f"mdy:{media_id}"), ("↩️ Yo'q", f"mdn:{media_id}")]]
+
+
+async def delete_media(service: AutoPost, media_id: str) -> str:
+    """Egasining «Ha» tugmasidan keyingina chaqiriladi."""
+    try:
+        await service.ig.delete_media(media_id)
+    except Exception as e:  # noqa: BLE001
+        log.warning("Postni o'chirib bo'lmadi: %s", e)
+        return f"❌ O'chirilmadi: {html.escape(str(e))}"
+    return "🗑 Post Instagram'dan o'chirildi."
+
+
 def build_router(service: AutoPost, owner_id: int, comments=None, insights=None, dms=None) -> Router:
     router = Router()
     # Faqat egasi: boshqalarning xabari va tugma bosishi e'tiborsiz qoladi
@@ -179,6 +193,8 @@ def build_router(service: AutoPost, owner_id: int, comments=None, insights=None,
         line = (f"{head}\n❤️ {x.get('like_count', '?')} · 💬 {x.get('comments_count', '?')}"
                 f"{'' if on else ' · izohlar yopiq'}")
         btn = [("💬 Izohlarni yopish" if on else "💬 Izohlarni ochish", f"mc:{x['id']}:{0 if on else 1}")]
+        if getattr(service.ig, "can_delete_media", False):
+            btn.append(("🗑 Postni o'chirish", f"md:{x['id']}"))
         return line, btn
 
     @router.message(Command("postlar"))
@@ -205,6 +221,8 @@ def build_router(service: AutoPost, owner_id: int, comments=None, insights=None,
             await cb.answer(f"Xato: {str(e)[:150]}", show_alert=True)
             return
         btn = [("💬 Izohlarni yopish" if enable else "💬 Izohlarni ochish", f"mc:{media_id}:{0 if enable else 1}")]
+        if getattr(service.ig, "can_delete_media", False):
+            btn.append(("🗑 Postni o'chirish", f"md:{media_id}"))
         text = (cb.message.html_text or "").replace(" · izohlar yopiq", "")
         if not enable:
             text += " · izohlar yopiq"
@@ -251,6 +269,30 @@ def build_router(service: AutoPost, owner_id: int, comments=None, insights=None,
                    "rt": service.retry, "un": service.unapprove}[action]
         result = await handler(pid)
         await cb.answer(result)
+
+    @router.callback_query(F.data.regexp(r"^(md|mdy|mdn):\d+$"))
+    async def on_media_delete(cb: CallbackQuery):
+        action, media_id = cb.data.split(":")
+        text = cb.message.html_text or ""
+        if action == "md":
+            await cb.message.edit_reply_markup(reply_markup=keyboard(delete_confirm_buttons(media_id)))
+            await cb.answer("Tasdiqlang")
+            return
+        if action == "mdn":
+            back = None
+            if not text.startswith("🤖"):
+                on = " · izohlar yopiq" not in text
+                back = keyboard([[("💬 Izohlarni yopish" if on else "💬 Izohlarni ochish", f"mc:{media_id}:{0 if on else 1}"),
+                                  ("🗑 Postni o'chirish", f"md:{media_id}")]])
+            await cb.message.edit_reply_markup(reply_markup=back)
+            await cb.answer("Bekor qilindi")
+            return
+        await cb.answer("O'chirilmoqda…")
+        result = await delete_media(service, media_id)
+        try:
+            await cb.message.edit_text(f"{text}\n\n{result}", reply_markup=None, disable_web_page_preview=True)
+        except TelegramBadRequest:
+            await cb.message.answer(result)
 
     @router.callback_query(F.data.regexp(r"^(ca|ce|cs|ch|cu|cd|cy|cn):\d+$"))
     async def on_comment_button(cb: CallbackQuery):

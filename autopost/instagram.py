@@ -15,6 +15,7 @@ import httpx
 log = logging.getLogger(__name__)
 
 GRAPH = "https://graph.instagram.com"
+FB_GRAPH = "https://graph.facebook.com"
 
 
 class IGError(Exception):
@@ -31,6 +32,8 @@ class InstagramClient:
         poll_interval: float = 15.0,
         poll_timeout: float = 600.0,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        fb_tokens: Callable[[], list[str]] | None = None,
+        fb_version: str = "v25.0",
     ):
         self.user_id = user_id
         self.get_token = get_token
@@ -39,6 +42,28 @@ class InstagramClient:
         self.poll_interval = poll_interval
         self.poll_timeout = poll_timeout
         self.sleep = sleep
+        # Facebook Login tokenlari (sahifa tokeni, foydalanuvchi tokeni): faqat postni o'chirish uchun
+        self.fb_tokens = fb_tokens
+        self.fb_version = fb_version
+
+    @property
+    def can_delete_media(self) -> bool:
+        return bool(self.fb_tokens and [t for t in self.fb_tokens() if t])
+
+    async def delete_media(self, media_id: str) -> None:
+        """Postni (rasm, video, Reels, story yoki butun karusel) o'chiradi. Faqat Facebook Login orqali ishlaydi."""
+        tokens = [t for t in (self.fb_tokens() if self.fb_tokens else []) if t]
+        if not tokens:
+            raise IGError("Postni o'chirish uchun Facebook ulanishi sozlanmagan (install.sh, Facebook qadami).")
+        last: IGError | None = None
+        for tok in tokens:
+            resp = await self.http.delete(f"{FB_GRAPH}/{self.fb_version}/{media_id}", params={"access_token": tok})
+            try:
+                self._check(resp)
+                return
+            except IGError as e:
+                last = e
+        raise last
 
     def _url(self, path: str) -> str:
         return f"{GRAPH}/{self.version}/{path.lstrip('/')}"

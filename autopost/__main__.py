@@ -24,7 +24,9 @@ def build_ig(cfg: Config, db: DB):
         from .instagram import DryRunInstagram
         return DryRunInstagram()
     from .instagram import InstagramClient
-    return InstagramClient(cfg.ig_user_id, lambda: db.get("ig_token") or cfg.ig_access_token, cfg.ig_api_version)
+    fb = (lambda: [cfg.fb_page_token, cfg.fb_user_token]) if (cfg.fb_page_token or cfg.fb_user_token) else None
+    return InstagramClient(cfg.ig_user_id, lambda: db.get("ig_token") or cfg.ig_access_token, cfg.ig_api_version,
+                           fb_tokens=fb, fb_version=cfg.fb_api_version)
 
 
 async def run(cfg: Config) -> None:

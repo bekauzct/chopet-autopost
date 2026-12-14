@@ -67,6 +67,9 @@ class Config:
     dms_enabled: bool = True
     dms_poll_minutes: int = 5
     mcp_secret: str = ""
+    fb_page_token: str = ""
+    fb_user_token: str = ""
+    fb_api_version: str = "v25.0"
 
     @property
     def db_path(self) -> Path:
@@ -132,4 +135,7 @@ class Config:
             dms_enabled=flag(e.get("DMS_ENABLED", "1")),
             dms_poll_minutes=int(e.get("DMS_POLL_MINUTES", "5")),
             mcp_secret=e.get("MCP_SECRET", "").strip(),
+            fb_page_token=e.get("FB_PAGE_TOKEN", "").strip(),
+            fb_user_token=e.get("FB_USER_TOKEN", "").strip(),
+            fb_api_version=e.get("FB_API_VERSION", "v25.0").strip() or "v25.0",
         )
