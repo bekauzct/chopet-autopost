@@ -315,15 +315,37 @@ if yesno "HTTPS manzilni hozir sozlaymizmi?" "$setup_proxy"; then
         if [[ -n $other ]]; then
             warn "$DOMAIN boshqa sayt faylida band: $other. Unga tegmayman, boshqa subdomen tanlang yoki o'zingiz sozlang."
         elif [[ -f $SITE ]] && grep -q "server_name $DOMAIN;" "$SITE"; then
-            info "nginx sayt fayli allaqachon bor: $SITE (o'zgartirilmadi)."
+            info "nginx sayt fayli allaqachon bor: $SITE"
+            backup=$(mktemp); cp -a "$SITE" "$backup"
             sed -i "s#proxy_pass http://127.0.0.1:[0-9]*;#proxy_pass http://127.0.0.1:$WEB_PORT;#g" "$SITE"
-            if nginx -t >/dev/null 2>&1; then systemctl reload nginx; else warn "nginx -t xato berdi, $SITE ni tekshiring."; fi
+            if ! grep -q 'location /mcp/' "$SITE"; then
+                # Claude ulanishi uchun /mcp/ yo'lini qo'shamiz (eski o'rnatishdan qolgan fayl)
+                awk -v port="$WEB_PORT" '
+                    !done && /location \/ \{/ {
+                        print "    location /mcp/ {"
+                        print "        proxy_pass http://127.0.0.1:" port ";"
+                        print "        proxy_set_header Host $host;"
+                        print "        proxy_read_timeout 120s;"
+                        print "        access_log off;"
+                        print "    }"
+                        done = 1
+                    }
+                    { print }' "$SITE" >"$SITE.tmp" && cat "$SITE.tmp" >"$SITE" && rm -f "$SITE.tmp"
+                info "nginx: /mcp/ yo'li qo'shildi (Claude ulanishi uchun)."
+            fi
+            if nginx -t >/dev/null 2>&1; then
+                systemctl reload nginx
+            else
+                cat "$backup" >"$SITE"
+                warn "nginx -t xato berdi, $SITE avvalgi holiga qaytarildi."
+            fi
+            rm -f "$backup"
         else
             backup=""
             [[ -f $SITE ]] && { backup=$(mktemp); cp -a "$SITE" "$backup"; }
             cat >"$SITE" <<NGX
 # $APP: faqat Chop.et avto-post boti uchun. Boshqa saytlarga ta'sir qilmaydi.
-# Instagram faqat /m/ (post fayllari, vaqtincha) va /health ni ochadi.
+# Ochiq yo'llar: /m/ (post fayllari, vaqtincha), /health va /mcp/<maxfiy kalit> (Claude uchun).
 server {
     listen 80;
     listen [::]:80;
@@ -337,6 +359,13 @@ server {
     }
     location = /health {
         proxy_pass http://127.0.0.1:$WEB_PORT;
+    }
+    # Claude ulanishi (MCP). Manzilda maxfiy kalit bor, shuning uchun jurnalga yozilmaydi.
+    location /mcp/ {
+        proxy_pass http://127.0.0.1:$WEB_PORT;
+        proxy_set_header Host \$host;
+        proxy_read_timeout 120s;
+        access_log off;
     }
     location / {
         return 404;
@@ -413,6 +442,19 @@ done
 BRAND_NOTE=$(get_env BRAND_NOTE)
 BRAND_NOTE=$(clean "$(ask "Sahifa haqida 1 gap (qoralama uchun)" "${BRAND_NOTE:-Chop.et (chop.et.uz): bosmaxona, vizitka, banner va boshqa chop etish xizmatlari}")")
 
+say "Claude ulanishi (MCP)"
+info "Yoqilsa, Claude'ga connector qo'shib, Instagram'ni chat orqali boshqarasiz."
+info "Post, story, javoblar va izohni o'chirish baribir faqat Telegram'dagi tasdig'ingizdan keyin chiqadi."
+MCP_SECRET=$(get_env MCP_SECRET)
+if yesno "Claude ulanishi yoqilsinmi?" "$([[ -n $MCP_SECRET ]] && echo ha || echo yoq)"; then
+    if (( ${#MCP_SECRET} < 24 )); then
+        MCP_SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
+    fi
+    [[ $PUBLIC_BASE_URL =~ ^https:// ]] || warn "Claude ulanishi uchun https subdomen kerak (5-qadam). Hozircha ishlamaydi."
+else
+    MCP_SECRET=""
+fi
+
 GOOGLE_SHEET_ID=$(get_env GOOGLE_SHEET_ID)
 KEYFILE=$DATA_DIR/google-key.json
 info "Kunlik statistika har doim $DATA_DIR/insights.csv ga yoziladi. Google Sheets ixtiyoriy (qo'llanma 6-qadam)."
@@ -465,6 +507,9 @@ tmp=$(mktemp)
     echo "GEMINI_API_KEY=$GEMINI_API_KEY"
     echo "GEMINI_MODEL=$GEMINI_MODEL"
     echo "BRAND_NOTE=$BRAND_NOTE"
+    echo "DMS_ENABLED=$(keep DMS_ENABLED 1)"
+    echo "DMS_POLL_MINUTES=$(keep DMS_POLL_MINUTES 5)"
+    echo "MCP_SECRET=$MCP_SECRET"
 } >"$tmp"
 install -m 640 -o root -g "$APP_USER" "$tmp" "$ENV_FILE"
 rm -f "$tmp"
@@ -535,3 +580,15 @@ Foydali buyruqlar:
   sudo bash $SRC/install.sh   # sozlamalarni o'zgartirish yoki ishchi rejimga o'tish
   sudo bash $SRC/install.sh --ochirish   # botni o'chirish
 EOF
+if [[ -n $MCP_SECRET && $PUBLIC_BASE_URL =~ ^https:// ]]; then
+    cat <<EOF
+
+${B}Claude ulanishi:${N} Claude'da Sozlamalar → Connectors → «Add custom connector» ni oching,
+nomiga Chop.et Instagram deb yozing va shu manzilni qo'ying:
+
+    $PUBLIC_BASE_URL/mcp/$MCP_SECRET
+
+${Y}Bu manzil kalit vazifasini bajaradi: uni chatga, Telegram'ga yoki boshqa joyga yubormang.${N}
+Yangi kalit kerak bo'lsa: .env dagi MCP_SECRET qatorini o'chirib, install.sh ni qayta ishga tushiring.
+EOF
+fi

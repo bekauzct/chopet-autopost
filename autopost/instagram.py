@@ -82,6 +82,10 @@ class InstagramClient:
                 data["caption"] = caption
         return (await self._post(f"{self.user_id}/media", data))["id"]
 
+    async def create_story(self, mkind: str, url: str) -> str:
+        key = "image_url" if mkind == "IMAGE" else "video_url"
+        return (await self._post(f"{self.user_id}/media", {"media_type": "STORIES", key: url}))["id"]
+
     async def create_carousel(self, children: list[str], caption: str) -> str:
         data = {"media_type": "CAROUSEL", "children": ",".join(children)}
         if caption:
@@ -132,7 +136,8 @@ class InstagramClient:
     # ---- postlar ro'yxati, statistika, izohlar ----
     async def list_media(self, limit: int = 25) -> list[dict]:
         data = await self._get(f"{self.user_id}/media", {
-            "fields": "id,caption,media_type,media_product_type,timestamp,permalink,comments_count,like_count",
+            "fields": "id,caption,media_type,media_product_type,timestamp,permalink,comments_count,like_count,"
+                      "is_comment_enabled",
             "limit": str(limit),
         })
         return data.get("data", [])
@@ -169,6 +174,36 @@ class InstagramClient:
     async def reply_comment(self, comment_id: str, message: str) -> str:
         return (await self._post(f"{comment_id}/replies", {"message": message}))["id"]
 
+    async def hide_comment(self, comment_id: str, hide: bool = True) -> None:
+        await self._post(comment_id, {"hide": "true" if hide else "false"})
+
+    async def delete_comment(self, comment_id: str) -> None:
+        params = {"access_token": self.get_token()}
+        self._check(await self.http.delete(self._url(comment_id), params=params))
+
+    async def set_comments_enabled(self, media_id: str, enabled: bool) -> None:
+        await self._post(media_id, {"comment_enabled": "true" if enabled else "false"})
+
+    # ---- Direct xabarlar (Conversations API, webhook kerak emas) ----
+    async def conversations(self, limit: int = 20) -> list[dict]:
+        data = await self._get("me/conversations", {"platform": "instagram", "limit": str(limit)})
+        return data.get("data", [])
+
+    async def conversation_message_ids(self, conv_id: str) -> list[str]:
+        data = await self._get(conv_id, {"fields": "messages"})
+        return [m["id"] for m in (data.get("messages") or {}).get("data", [])]
+
+    async def message(self, message_id: str) -> dict:
+        return await self._get(message_id, {"fields": "id,created_time,from,to,message"})
+
+    async def send_message(self, recipient_id: str, text: str) -> str:
+        resp = await self.http.post(
+            self._url("me/messages"),
+            params={"access_token": self.get_token()},
+            json={"recipient": {"id": recipient_id}, "message": {"text": text}},
+        )
+        return self._check(resp).get("message_id", "")
+
     # ---- to'liq post ----
     async def publish_post(self, kind: str, items: list[tuple[str, str]], caption: str) -> tuple[str, str | None]:
         """items: [(IMAGE|VIDEO, https url)]. Qaytaradi: (media id, permalink)."""
@@ -176,6 +211,8 @@ class InstagramClient:
             cid = await self.create_image(items[0][1], caption)
         elif kind == "REELS":
             cid = await self.create_video(items[0][1], caption)
+        elif kind == "STORY":
+            cid = await self.create_story(items[0][0], items[0][1])
         elif kind == "CAROUSEL":
             children = []
             for mkind, url in items:
@@ -210,3 +247,9 @@ class DryRunInstagram:
 
     async def me(self):
         return {"username": "(sinov rejimi)"}
+
+    async def account(self):
+        return {"username": "(sinov rejimi)", "followers_count": 0, "media_count": 0}
+
+    async def list_media(self, limit=25):
+        return []

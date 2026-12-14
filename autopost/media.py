@@ -43,8 +43,8 @@ def check_caption(caption: str) -> list[str]:
     return warns
 
 
-def prepare_image(src: Path, dest: Path) -> list[str]:
-    """Rasmni JPEG ga o'giradi, juda baland yoki keng bo'lsa oq fon bilan to'ldiradi."""
+def prepare_image(src: Path, dest: Path, pad: bool = True) -> list[str]:
+    """Rasmni JPEG ga o'giradi, juda baland yoki keng bo'lsa oq fon bilan to'ldiradi (story uchun to'ldirmaydi)."""
     warns = []
     with Image.open(src) as im:
         im = ImageOps.exif_transpose(im)
@@ -57,7 +57,9 @@ def prepare_image(src: Path, dest: Path) -> list[str]:
             im = im.convert("RGB")
         w, h = im.size
         ratio = w / h
-        if ratio < MIN_RATIO - 0.005:
+        if not pad:
+            pass
+        elif ratio < MIN_RATIO - 0.005:
             new_w = round(h * MIN_RATIO)
             canvas = Image.new("RGB", (new_w, h), "white")
             canvas.paste(im, ((new_w - w) // 2, 0))
@@ -122,10 +124,39 @@ def check_video(path: Path, in_carousel: bool) -> list[str]:
     return warns
 
 
-def prepare_post(src_files: list[Path], dest_dir: Path) -> tuple[str, list[tuple[str, str]], list[str]]:
+def check_story_video(path: Path) -> list[str]:
+    info = probe_video(path)
+    if info is None:
+        return []
+    dur = float(info.get("format", {}).get("duration") or 0)
+    warns = []
+    if dur and not 3 <= dur <= 60:
+        warns.append(f"{path.name}: {dur:.0f} s. Story videosi 3–60 soniya bo'lishi kerak.")
+    return warns
+
+
+def prepare_post(src_files: list[Path], dest_dir: Path,
+                 story: bool = False) -> tuple[str, list[tuple[str, str]], list[str]]:
     """Fayllarni dest_dir ga tayyorlaydi. Qaytaradi: (post turi, [(yo'l, IMAGE|VIDEO)], ogohlantirishlar)."""
     if not src_files:
         raise MediaError("Fayl yo'q.")
+    if story:
+        if len(src_files) != 1:
+            raise MediaError("Story uchun bitta rasm yoki video yuboring.")
+        f = src_files[0]
+        k = media_kind(f)
+        if k is None:
+            raise MediaError(f"{f.name}: bu turdagi fayl qo'llab-quvvatlanmaydi (rasm yoki mp4/mov kerak).")
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        if k == "IMAGE":
+            dest = dest_dir / "01.jpg"
+            warns = prepare_image(f, dest, pad=False)
+        else:
+            dest = dest_dir / f"01{f.suffix.lower()}"
+            if f.resolve() != dest.resolve():
+                shutil.copyfile(f, dest)
+            warns = check_story_video(dest)
+        return "STORY", [(str(dest), k)], warns
     if len(src_files) > MAX_CAROUSEL:
         raise MediaError(f"Karuselda ko'pi bilan {MAX_CAROUSEL} ta fayl bo'ladi, {len(src_files)} ta berildi.")
     kinds = []

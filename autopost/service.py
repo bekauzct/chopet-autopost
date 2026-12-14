@@ -18,7 +18,7 @@ log = logging.getLogger(__name__)
 
 TOKEN_REFRESH_EVERY = timedelta(days=7)
 
-KIND_UZ = {"IMAGE": "Rasm", "REELS": "Reels", "CAROUSEL": "Karusel"}
+KIND_UZ = {"IMAGE": "Rasm", "REELS": "Reels", "CAROUSEL": "Karusel", "STORY": "Story"}
 
 Buttons = list[list[tuple[str, str]]]  # qatorlar: [(matn, callback_data)]
 
@@ -36,10 +36,15 @@ class Notifier(Protocol):
     async def say(self, text: str, buttons: Buttons | None = None) -> None: ...
 
 
-def add_post_sync(cfg: Config, db: DB, files: list[Path], caption: str) -> tuple[Post, list[str]]:
+def add_post_sync(cfg: Config, db: DB, files: list[Path], caption: str,
+                  story: bool = False) -> tuple[Post, list[str]]:
     """Fayllarni tayyorlab navbatga qo'shadi (bot ham, buyruq qatori ham shuni ishlatadi)."""
     dest = cfg.media_dir / uuid.uuid4().hex[:12]
-    kind, prepared, warns = prepare_post([Path(f) for f in files], dest)
+    kind, prepared, warns = prepare_post([Path(f) for f in files], dest, story=story)
+    if story:
+        if caption.strip():
+            warns.append("Story'da izoh matni ko'rinmaydi, Instagram uni qabul qilmaydi.")
+        caption = ""
     warns += check_caption(caption)
     post = db.add_post(kind, caption.strip(), prepared)
     return post, warns
@@ -315,8 +320,8 @@ class AutoPost:
         await self.notifier.mark(p, f"{self.post_header(p)}\n\n🎉 Instagram'ga joylandi.{tail}")
 
     # ---------- qo'shish va ko'rish ----------
-    async def add_post(self, files: list[Path], caption: str) -> tuple[Post, list[str]]:
-        return await asyncio.to_thread(add_post_sync, self.cfg, self.db, files, caption)
+    async def add_post(self, files: list[Path], caption: str, story: bool = False) -> tuple[Post, list[str]]:
+        return await asyncio.to_thread(add_post_sync, self.cfg, self.db, files, caption, story)
 
     def queue_text(self) -> str:
         rows = self.db.by_status(PENDING, APPROVED, QUEUED)

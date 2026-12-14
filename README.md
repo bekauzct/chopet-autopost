@@ -4,7 +4,10 @@ Bu bot har kuni **09:00, 14:00 va 19:00** (Toshkent vaqti) da Chop.et Instagram 
 
 Qo'shimcha:
 - **Statistika:** har kuni 23:30 da har post uchun ko'rish, reach, like, izoh, saqlash, ulashish va obunachilar sonini Google Sheets jadvaliga (va `data/insights.csv` ga) yozadi.
-- **Izohlar:** Instagram'dagi yangi izohni Telegram'ga javob qoralamasi bilan yuboradi. Javob faqat siz «✅ Javobni yuborish»ni bossangiz chiqadi.
+- **Story:** `/story` buyrug'idan keyin yuborgan rasm yoki video story bo'lib navbatga tushadi.
+- **Izohlar:** Instagram'dagi yangi izohni Telegram'ga javob qoralamasi bilan yuboradi. Javob faqat siz «✅ Javobni yuborish»ni bossangiz chiqadi. Izohni yashirish va o'chirish, post ostidagi izohlarni yopish ham botda.
+- **Direct:** yangi xabarni javob qoralamasi bilan yuboradi, javob faqat siz bossangiz ketadi.
+- **Claude ulanishi:** botni Claude'ga connector qilib ulasangiz, Instagram'ni chatda boshqarasiz (8-qadam).
 
 **Eng qisqa yo'l:** 1–3-qadamlarda bot tokeni va Instagram tokenini oling, keyin serverda bitta buyruq bilan o'rnating (4-qadam). Skript hamma sozlamani o'zi so'raydi, kodga kirish shart emas.
 
@@ -23,7 +26,7 @@ Qo'shimcha:
 3. Tasdiqlamasangiz: post vaqtidan keyin 2 soatgacha ✅ bossangiz ham darhol joylanadi. 2 soat o'tsa, post joylanmaydi va navbatga qaytadi.
 4. Joylangach, bot Instagram'dagi post havolasini yuboradi. Xato bo'lsa, sababini va «🔁 Qayta urinish» tugmasini ko'rsatadi.
 
-Bot buyruqlari: `/navbat`, `/holat`, `/hozir` (navbatdagi postni hozir joylash uchun so'raydi), `/izoh 12`, `/ochir 12`, `/statistika`, `/bekor`, `/yordam`.
+Bot buyruqlari: `/navbat`, `/holat`, `/hozir` (navbatdagi postni hozir joylash uchun so'raydi), `/izoh 12`, `/ochir 12`, `/story`, `/postlar` (oxirgi postlar, izohlarni yopish yoki ochish), `/hisob` (obunachilar), `/statistika`, `/bekor`, `/yordam`.
 
 Botga faqat siz (OWNER_ID) buyruq bera olasiz, boshqalarning xabari e'tiborsiz qoladi.
 
@@ -53,6 +56,7 @@ Botga faqat siz (OWNER_ID) buyruq bera olasiz, boshqalarning xabari e'tiborsiz q
    - `instagram_business_content_publish` — post joylash
    - `instagram_business_manage_comments` — izohlarni o'qish va javob berish
    - `instagram_business_manage_insights` — statistika
+   - `instagram_business_manage_messages` — Direct xabarlarni o'qish va javob berish
 5. **App roles → Roles** da chop.et.uz akkauntini **Instagram Tester** qilib qo'shing, keyin Instagram ilovasida taklifni qabul qiling (Sozlamalar → Website permissions / Apps and websites → Tester invites). App sizniki va akkaunt sizniki bo'lgani uchun Meta ko'rigi (App Review) shart emas.
 
 ## 3-qadam. Token va Instagram ID olish
@@ -134,9 +138,39 @@ Jadval sizning Google Drive'ingizda bo'lgani uchun, men (Claude) uni ulangan Goo
 - Javob qoralamasini **Google Gemini** yozadi (bepul). Kalitni https://aistudio.google.com/apikey dan Google hisobingiz bilan oling va o'rnatish skripti so'raganda kiriting (yoki `.env` dagi `GEMINI_API_KEY=` ga). Kalit bo'lmasa, javobni o'zingiz yozasiz. Bepul limit tugasa, o'sha izoh qoralamasiz keladi, bot ishlashda davom etadi. Model `GEMINI_MODEL` da (standart `gemini-3.5-flash-lite`); Google uni o'zgartirsa, shu qatorni almashtirasiz. `BRAND_NOTE` ga sahifa haqida 1-2 gap yozsangiz, qoralamalar aniqroq bo'ladi. Qoralama narx, muddat yoki manzilni o'ylab topmaydi, bunday savolga Direct'ga yozishni taklif qiladi.
 - Eslatma: Google bepul darajada yuborilgan matnlardan o'z mahsulotlarini yaxshilash uchun foydalanishi mumkin. Izohlar baribir ochiq matn, lekin maxfiy narsa yubormang.
 
+## Izohlarni boshqarish
+
+- Har izoh xabarida **🙈 Yashirish** (izohni faqat yozgan odam ko'radi, qaytarib ko'rsatsa bo'ladi) va **🗑 O'chirish** bor. O'chirish qaytarilmaydi, shuning uchun bot yana bir marta «Ha, o'chirish» deb so'raydi.
+- `/postlar` oxirgi 8 ta postni ko'rsatadi, har birida **💬 Izohlarni yopish / ochish** tugmasi bor.
+
 ## Direct xabarlar
 
-Hozircha yo'q. Direct xabarlarni o'qish va javob berish uchun `instagram_business_manage_messages` ruxsati va Meta App Review (ko'rikdan o'tish) kerak, bu bir necha kun yoki hafta oladi. Keyin shu botga qo'shsa bo'ladi.
+- Bot har 5 daqiqada Direct'ni tekshiradi (webhook kerak emas). Birinchi ishga tushganda eski xabarlarni faqat eslab qoladi.
+- Yangi xabar Telegram'ga Gemini qoralamasi bilan keladi: **✅ Javobni yuborish**, **✏️**, **⏭**. Javob faqat siz bossangiz ketadi.
+- Instagram qoidasi: odam yozganidan keyin **24 soat** ichida javob berish mumkin. Kech bo'lsa, bot aytadi va javobni ilovadan yozasiz.
+- Kerakli ruxsat: `instagram_business_manage_messages` (2-qadam). App va akkaunt sizniki bo'lgani uchun App Review shart emas. Ruxsatni keyinroq qo'shsangiz, 3-qadamdagi tokenni **qaytadan** oling va `install.sh` ni qayta ishga tushirib kiriting. Ruxsat bo'lmasa, bot bir marta ogohlantiradi va Direct kuzatuvini to'xtatadi, qolgani ishlayveradi.
+- Instagram ilovasida **Sozlamalar → Xabarlar → Ulangan vositalar (Connected tools)** da xabarlarga ruxsat yoqilgan bo'lishi kerak.
+
+## 8-qadam. Claude'ga ulash (ixtiyoriy)
+
+Bot ichida Claude uchun MCP server bor. Ulasangiz, Claude chatida «oxirgi postlar statistikasi qanday?», «shu izohga javob tayyorla», «ertangi post uchun shu rasmni navbatga qo'y» deb yozasiz.
+
+1. `install.sh` «Claude ulanishi yoqilsinmi?» deb so'raganda **ha** deng. https subdomen (5-qadam) kerak.
+2. Skript oxirida `https://<subdomen>/mcp/<maxfiy kalit>` manzilini ko'rsatadi.
+3. Claude'da **Sozlamalar → Connectors → Add custom connector**: nomi `Chop.et Instagram`, manzil o'sha. foog connectorini qanday qo'shgan bo'lsangiz, xuddi shunday.
+
+Xavfsizlik:
+- Bu manzil parol kabi: chatga, Telegram'ga yoki GitHub'ga yozmang. Yangi kalit uchun `.env` dagi `MCP_SECRET` ni o'chirib, `install.sh` ni qayta ishga tushiring.
+- Claude **post, story, izohga javob, Direct javobi va izohni o'chirish**ni o'zi chiqara olmaydi: bular Telegram'ga tasdiqlash uchun keladi.
+- Claude darhol qila oladigani faqat qaytariladigan amallar: izohni yashirish yoki ko'rsatish, post izohlarini yopish yoki ochish, navbatdagi post matnini o'zgartirish yoki navbatdan olib tashlash. Har biri haqida Telegram'ga xabar keladi.
+- Claude post uchun faylni faqat ochiq **https** manzildan oladi (server ichki tarmog'iga so'rov yubormaydi), 100 MB gacha.
+
+## Instagram API nima qila olmaydi
+
+Meta API'sining o'zi quyidagilarga ruxsat bermaydi, shuning uchun bot ham qila olmaydi:
+- Joylangan postning matnini tahrirlash (faqat izohlarni yopish/ochish mumkin).
+- Postni o'chirish: faqat «Instagram API with **Facebook** Login» orqali, akkaunt Facebook sahifaga ulangan bo'lsa. Hozirgi bot Instagram Login'da ishlaydi.
+- Profil (bio, rasm, nom), obuna bo'lish, layk bosish, reklama, odam belgilash (tag).
 
 ---
 
@@ -170,6 +204,8 @@ Fayllar `chopet` foydalanuvchisi o'qiy oladigan joyda bo'lsin (masalan `/opt/cho
 - Reels: 9:16 (1080x1920), H.264 + AAC, 3 soniyadan 15 daqiqagacha.
 - Izoh 2200 belgi, ko'pi bilan 30 ta heshteg.
 - API orqali sutkasiga 100 tagacha post (kuniga 3 ta bemalol sig'adi).
+- Story: bitta rasm (JPEG) yoki 3–60 soniyali video; stiker va matn qo'shib bo'lmaydi, izoh matni ko'rinmaydi.
+- Direct: faqat oxirgi 24 soatda yozganlarga javob, matn 1000 baytgacha; har suhbatda oxirgi 20 ta xabar o'qiladi.
 - Bot joylash paytida o'chib qolsa, o'sha postni qayta joylamaydi (ikki marta chiqib qolmasligi uchun): Instagram'ni tekshirib, «Qayta urinish»ni o'zingiz bosasiz.
 
 ## Sozlamalar (`.env`)
@@ -185,6 +221,9 @@ Asosiy sozlamalarni `install.sh` so'raydi. Quyidagilarni kerak bo'lsa `/opt/chop
 | `INSIGHTS_TIME` | Statistika yoziladigan vaqt (23:30) |
 | `COMMENTS_POLL_MINUTES` | Izohlar necha daqiqada tekshirilsin (10) |
 | `GEMINI_MODEL` | Qoralama yozadigan Gemini modeli (`gemini-3.5-flash-lite`) |
+| `DMS_ENABLED` | `0` — Direct kuzatilmaydi (standart `1`) |
+| `DMS_POLL_MINUTES` | Direct necha daqiqada tekshirilsin (5) |
+| `MCP_SECRET` | Claude ulanishi kaliti; bo'sh bo'lsa ulanish o'chiq |
 
 ## Dasturchi uchun
 
@@ -192,4 +231,4 @@ Asosiy sozlamalarni `install.sh` so'raydi. Quyidagilarni kerak bo'lsa `/opt/chop
 pip install -r requirements-dev.txt
 python -m pytest -q
 ```
-Sinovlar Instagram va Telegram'ni soxta (mock) javoblar bilan tekshiradi. Kod tuzilishi: `service.py` (jadval va tasdiqlash), `instagram.py` (Instagram API), `bot.py` (Telegram), `web.py` (fayllarni Instagram'ga berish), `comments.py`, `insights.py`, `inbox.py`, `media.py`, `db.py` (SQLite).
+Sinovlar Instagram va Telegram'ni soxta (mock) javoblar bilan tekshiradi. Kod tuzilishi: `service.py` (jadval va tasdiqlash), `instagram.py` (Instagram API), `bot.py` (Telegram), `web.py` (fayllarni Instagram'ga berish), `comments.py`, `dms.py` (Direct), `mcp.py` (Claude ulanishi), `insights.py`, `inbox.py`, `media.py`, `db.py` (SQLite).

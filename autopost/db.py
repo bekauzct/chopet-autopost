@@ -16,7 +16,7 @@ PUBLISHED = "published"
 FAILED = "failed"
 DELETED = "deleted"
 
-KINDS = ("IMAGE", "REELS", "CAROUSEL")
+KINDS = ("IMAGE", "REELS", "CAROUSEL", "STORY")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS posts (
@@ -46,6 +46,20 @@ CREATE TABLE IF NOT EXISTS comments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ig_id TEXT NOT NULL UNIQUE,
     media_id TEXT NOT NULL,
+    username TEXT,
+    text TEXT,
+    created_at TEXT,
+    status TEXT NOT NULL,
+    draft TEXT,
+    tg_message_id INTEGER,
+    reply_id TEXT,
+    error TEXT
+);
+CREATE TABLE IF NOT EXISTS dms (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ig_id TEXT NOT NULL UNIQUE,
+    conv_id TEXT NOT NULL,
+    sender_id TEXT,
     username TEXT,
     text TEXT,
     created_at TEXT,
@@ -115,6 +129,9 @@ class DB:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.executescript(SCHEMA)
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(comments)")}
+        if "hidden" not in cols:
+            self.conn.execute("ALTER TABLE comments ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
         self.conn.commit()
 
     # ---- kv ----
@@ -224,6 +241,7 @@ class Comment:
     tg_message_id: int | None
     reply_id: str | None
     error: str | None
+    hidden: int = 0
 
 
 def _comment(row) -> Comment:
@@ -252,3 +270,57 @@ def update_comment(db: DB, cid: int, **fields) -> None:
     cols = ", ".join(f"{k}=?" for k in fields)
     db.conn.execute(f"UPDATE comments SET {cols} WHERE id=?", (*fields.values(), cid))
     db.conn.commit()
+
+
+def get_comment_by_ig(db: DB, ig_id: str) -> Comment | None:
+    row = db.conn.execute("SELECT * FROM comments WHERE ig_id=?", (ig_id,)).fetchone()
+    return _comment(row) if row else None
+
+
+# ---- Direct xabarlar ----
+@dataclass
+class DM:
+    id: int
+    ig_id: str
+    conv_id: str
+    sender_id: str
+    username: str
+    text: str
+    created_at: str
+    status: str  # seen | asked | replied | skipped
+    draft: str | None
+    tg_message_id: int | None
+    reply_id: str | None
+    error: str | None
+
+
+def _dm(row) -> DM:
+    return DM(**{k: row[k] for k in row.keys()})
+
+
+def dm_exists(db: DB, ig_id: str) -> bool:
+    return db.conn.execute("SELECT 1 FROM dms WHERE ig_id=?", (ig_id,)).fetchone() is not None
+
+
+def add_dm(db: DB, ig_id: str, conv_id: str, sender_id: str, username: str, text: str,
+           created_at: str, status: str) -> DM:
+    cur = db.conn.execute(
+        "INSERT INTO dms(ig_id,conv_id,sender_id,username,text,created_at,status) VALUES(?,?,?,?,?,?,?)",
+        (ig_id, conv_id, sender_id, username, text, created_at, status))
+    db.conn.commit()
+    return get_dm(db, cur.lastrowid)
+
+
+def get_dm(db: DB, did: int) -> DM | None:
+    row = db.conn.execute("SELECT * FROM dms WHERE id=?", (did,)).fetchone()
+    return _dm(row) if row else None
+
+
+def update_dm(db: DB, did: int, **fields) -> None:
+    cols = ", ".join(f"{k}=?" for k in fields)
+    db.conn.execute(f"UPDATE dms SET {cols} WHERE id=?", (*fields.values(), did))
+    db.conn.commit()
+
+
+def recent_dms(db: DB, limit: int = 20) -> list[DM]:
+    return [_dm(r) for r in db.conn.execute("SELECT * FROM dms ORDER BY id DESC LIMIT ?", (limit,))]

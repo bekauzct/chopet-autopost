@@ -64,6 +64,9 @@ class Config:
     brand_note: str = ""
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    dms_enabled: bool = True
+    dms_poll_minutes: int = 5
+    mcp_secret: str = ""
 
     @property
     def db_path(self) -> Path:
@@ -126,4 +129,7 @@ class Config:
             brand_note=e.get("BRAND_NOTE", "Chop.et (chop.et.uz) Instagram sahifasi").strip(),
             gemini_api_key=e.get("GEMINI_API_KEY", "").strip(),
             gemini_model=e.get("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite",
+            dms_enabled=flag(e.get("DMS_ENABLED", "1")),
+            dms_poll_minutes=int(e.get("DMS_POLL_MINUTES", "5")),
+            mcp_secret=e.get("MCP_SECRET", "").strip(),
         )

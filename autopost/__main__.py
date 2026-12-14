@@ -35,6 +35,8 @@ async def run(cfg: Config) -> None:
     from . import inbox
     from .bot import TelegramNotifier, build_router
     from .comments import CommentWatcher
+    from .dms import DMWatcher
+    from .mcp import MCPServer
     from .drafter import make_drafter
     from .insights import CsvSink, InsightsCollector, SheetsSink
     from .service import AutoPost
@@ -49,9 +51,12 @@ async def run(cfg: Config) -> None:
     service.init_token()
     await service.recover()
 
-    comments = insights = None
+    comments = insights = dms = None
+    drafter = make_drafter(cfg.gemini_api_key, cfg.brand_note, cfg.gemini_model)
+    if not cfg.dry_run and cfg.dms_enabled:
+        dms = DMWatcher(db, ig, notifier, drafter)
+        log.info("Direct xabarlar kuzatiladi")
     if not cfg.dry_run and cfg.comments_enabled:
-        drafter = make_drafter(cfg.gemini_api_key, cfg.brand_note, cfg.gemini_model)
         comments = CommentWatcher(db, ig, notifier, drafter)
         log.info("Izohlar kuzatiladi (qoralama: %s)", "Gemini" if drafter else "yo'q")
     if not cfg.dry_run and cfg.insights_enabled:
@@ -64,11 +69,15 @@ async def run(cfg: Config) -> None:
         insights = InsightsCollector(cfg, db, ig, notifier, sinks)
 
     dp = Dispatcher()
-    dp.include_router(build_router(service, cfg.owner_id, comments, insights))
-    runner = await start_web(db, cfg.web_host, cfg.web_port)
+    dp.include_router(build_router(service, cfg.owner_id, comments, insights, dms))
+    mcp = MCPServer(service, comments, dms) if len(cfg.mcp_secret) >= 24 else None
+    if mcp:
+        log.info("Claude uchun MCP yoqilgan: /mcp/<MCP_SECRET>")
+    runner = await start_web(db, cfg.web_host, cfg.web_port, mcp, cfg.mcp_secret)
 
     async def loop():
-        last_comments = 0.0
+        last_comments = last_dms = 0.0
+        dms_off = False
         while True:
             try:
                 await service.tick()
@@ -77,6 +86,19 @@ async def run(cfg: Config) -> None:
                 if comments and now.timestamp() - last_comments >= cfg.comments_poll_minutes * 60:
                     last_comments = now.timestamp()
                     await comments.poll()
+                if dms and not dms_off and now.timestamp() - last_dms >= cfg.dms_poll_minutes * 60:
+                    last_dms = now.timestamp()
+                    try:
+                        await dms.poll()
+                    except Exception as e:  # noqa: BLE001
+                        if "(10)" in str(e) or "(200)" in str(e) or "permission" in str(e).lower():
+                            dms_off = True
+                            await notifier.say(
+                                "⚠️ Direct xabarlarni o'qishga ruxsat yo'q, Direct kuzatuvi to'xtatildi. "
+                                "Meta app'da instagram_business_manage_messages ruxsatini qo'shib, yangi token "
+                                "oling (qo'llanma, 2-qadam).")
+                        else:
+                            raise
                 if insights and insights.due(now):
                     await notifier.say(await insights.run(now))
             except Exception:  # noqa: BLE001
