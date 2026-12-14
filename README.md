@@ -70,7 +70,7 @@ Serverga SSH orqali kiring va quyidagini yozing:
 git clone https://github.com/bekauzct/chopet-autopost.git && cd chopet-autopost && sudo bash install.sh
 ```
 
-Repo yopiq (private), shuning uchun `git clone` GitHub login so'raydi: **Username** ga `bekauzct`, **Password** ga parol emas, GitHub **token** kiritiladi (github.com → Settings → Developer settings → Personal access tokens → Fine-grained token, faqat `chopet-autopost` repo, **Contents: Read-only**). Bu token ham faqat sizda qolsin.
+Repo ochiq, shuning uchun GitHub login so'ralmaydi. Kodda hech qanday token yo'q: tokenlar faqat serverdagi `.env` faylida turadi.
 
 Skript o'zi:
 - `python3-venv` va `ffmpeg` ni o'rnatadi, kodni `/opt/chopet-autopost` ga joylaydi, `chopet` degan alohida foydalanuvchi ochadi;
