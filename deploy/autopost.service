@@ -1,0 +1,16 @@
+# /etc/systemd/system/autopost.service
+# Yo'llarni o'zingiznikiga moslang (bu yerda /opt/autopost va foydalanuvchi "autopost").
+[Unit]
+Description=Chop.et Instagram avto-post bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=autopost
+WorkingDirectory=/opt/autopost
+ExecStart=/opt/autopost/.venv/bin/python -m autopost run
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

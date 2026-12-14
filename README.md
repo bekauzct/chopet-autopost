@@ -1,0 +1,195 @@
+# Chop.et avto-post bot — o'rnatish qo'llanmasi
+
+Bu bot har kuni **09:00, 14:00 va 19:00** (Toshkent vaqti) da Chop.et Instagram sahifasiga post joylaydi, lekin **faqat siz Telegram'da ✅ bossangiz**. Tasdiqlamasangiz, hech narsa chiqmaydi.
+
+Qo'shimcha:
+- **Statistika:** har kuni 23:30 da har post uchun ko'rish, reach, like, izoh, saqlash, ulashish va obunachilar sonini Google Sheets jadvaliga (va `data/insights.csv` ga) yozadi.
+- **Izohlar:** Instagram'dagi yangi izohni Telegram'ga javob qoralamasi bilan yuboradi. Javob faqat siz «✅ Javobni yuborish»ni bossangiz chiqadi.
+
+**Eng qisqa yo'l:** 1–3-qadamlarda bot tokeni va Instagram tokenini oling, keyin serverda bitta buyruq bilan o'rnating (4-qadam). Skript hamma sozlamani o'zi so'raydi, kodga kirish shart emas.
+
+> ⚠️ **Hech qachon** token, parol yoki kalit faylini Claude bilan suhbatga, Telegram guruhga yoki GitHub'ga joylamang. Ular faqat serverdagi `.env` faylida turadi. Agar tasodifan biror joyga yuborsangiz, darhol o'sha tokenni bekor qilib yangisini oling.
+
+---
+
+## Qanday ishlaydi
+
+1. Siz botga rasm, video yoki albom (2–10 ta fayl) yuborasiz, izohni fayl ostiga yozasiz. Bot uni **navbatga** qo'yadi.
+2. Har post vaqtidan **1 soat oldin** (08:00, 13:00, 18:00) bot navbatdagi postni ko'rsatib so'raydi:
+   - **✅ Tasdiqlash** — vaqti kelganda joylanadi
+   - **✏️ Izohni o'zgartirish** — yangi matn yozasiz, keyin qayta tasdiqlaysiz
+   - **⏭ Keyinroq** — post navbat oxiriga o'tadi, o'rniga keyingisini so'raydi
+   - **🗑 O'chirish**
+3. Tasdiqlamasangiz: post vaqtidan keyin 2 soatgacha ✅ bossangiz ham darhol joylanadi. 2 soat o'tsa, post joylanmaydi va navbatga qaytadi.
+4. Joylangach, bot Instagram'dagi post havolasini yuboradi. Xato bo'lsa, sababini va «🔁 Qayta urinish» tugmasini ko'rsatadi.
+
+Bot buyruqlari: `/navbat`, `/holat`, `/hozir` (navbatdagi postni hozir joylash uchun so'raydi), `/izoh 12`, `/ochir 12`, `/statistika`, `/bekor`, `/yordam`.
+
+Botga faqat siz (OWNER_ID) buyruq bera olasiz, boshqalarning xabari e'tiborsiz qoladi.
+
+---
+
+## Kerak bo'ladigan narsalar
+
+- Instagram **professional** akkaunt (Creator yoki Business). Sizniki allaqachon Creator.
+- **Linux server** (Ubuntu yoki Debian). foog ishlab turgan server bo'laveradi: bot alohida papka, alohida foydalanuvchi va alohida portda ishlaydi, foog'ga tegmaydi.
+- Ishchi rejim uchun **subdomen** (masalan `ig.foog.uz`), DNS'da server IP siga qaratilgan. Instagram fayllarni faqat ochiq **https** manzildan yuklab oladi. Sinov rejimi uchun shart emas.
+
+---
+
+## 1-qadam. Telegram bot yaratish
+
+1. Telegram'da **@BotFather** ga `/newbot` yozing, nom va username bering.
+2. U bergan **token**ni o'rnatish skripti so'raganda kiritasiz. **Yangi** bot oching: foog botining tokenini ishlatmang, bitta botni ikki dastur birga ishlata olmaydi.
+3. Skript sizdan botga /start bosishni so'raydi va Telegram ID ingizni o'zi topadi. Topolmasa, **@userinfobot** dan bilib olasiz.
+
+## 2-qadam. Meta developer app yaratish
+
+1. https://developers.facebook.com ga Facebook hisobingiz bilan kiring (birinchi marta bo'lsa, developer sifatida ro'yxatdan o'tish so'raladi, bu sizning qadamingiz).
+2. **My Apps → Create App**. Use case sifatida Instagram'ni boshqarish (**"Manage messaging & content on Instagram"**) ni tanlang.
+3. App ichida **Instagram → API setup with Instagram login** bo'limiga o'ting.
+4. Ruxsatlar (permissions) ro'yxatida quyidagilar bo'lsin:
+   - `instagram_business_basic`
+   - `instagram_business_content_publish` — post joylash
+   - `instagram_business_manage_comments` — izohlarni o'qish va javob berish
+   - `instagram_business_manage_insights` — statistika
+5. **App roles → Roles** da chop.et.uz akkauntini **Instagram Tester** qilib qo'shing, keyin Instagram ilovasida taklifni qabul qiling (Sozlamalar → Website permissions / Apps and websites → Tester invites). App sizniki va akkaunt sizniki bo'lgani uchun Meta ko'rigi (App Review) shart emas.
+
+## 3-qadam. Token va Instagram ID olish
+
+1. **API setup with Instagram login → Generate access tokens** bo'limida **Add account** bosib chop.et.uz ga kiring.
+2. **Generate token** bosing. Chiqqan token 60 kunlik bo'ladi. Uni o'rnatish skripti so'raganda kiritasiz; Instagram user ID ni skript tokendan o'zi topadi.
+3. Tokenni hech qayerga (chat, eslatma, GitHub) saqlamang: kerak bo'lsa, shu yerdan qayta olasiz.
+4. Bot tokenni har 7 kunda o'zi yangilab turadi. Yangilab bo'lmasa, Telegram'da ogohlantiradi, shunda shu qadamni takrorlaysiz.
+
+## 4-qadam. Serverga o'rnatish (bitta buyruq)
+
+Serverga SSH orqali kiring va quyidagini yozing:
+
+```bash
+git clone https://github.com/bekauzct/chopet-autopost.git && cd chopet-autopost && sudo bash install.sh
+```
+
+Repo yopiq (private), shuning uchun `git clone` GitHub login so'raydi: **Username** ga `bekauzct`, **Password** ga parol emas, GitHub **token** kiritiladi (github.com → Settings → Developer settings → Personal access tokens → Fine-grained token, faqat `chopet-autopost` repo, **Contents: Read-only**). Bu token ham faqat sizda qolsin.
+
+Skript o'zi:
+- `python3-venv` va `ffmpeg` ni o'rnatadi, kodni `/opt/chopet-autopost` ga joylaydi, `chopet` degan alohida foydalanuvchi ochadi;
+- Telegram bot tokeni, Telegram ID, Instagram tokeni, Gemini kaliti, post vaqtlari va boshqa sozlamalarni **so'raydi** va tekshiradi;
+- hammasini `/opt/chopet-autopost/.env` ga saqlaydi (faqat root o'qiy oladi);
+- **bo'sh port** topadi (8787 dan boshlab), shuning uchun foog portlari bilan to'qnashmaydi;
+- xohlasangiz nginx'da **alohida** sayt fayli ochadi (faqat siz bergan subdomen uchun), `nginx -t` bilan tekshiradi, xato bo'lsa hammasini orqaga qaytaradi. foog sayt fayllariga tegmaydi. certbot bilan bepul https sertifikat oladi;
+- `chopet-autopost` systemd xizmatini ishga tushiradi (xotira va protsessor cheklangan, foog'ni sekinlashtirmaydi).
+
+Birinchi marta **sinov rejimida** (DRY_RUN) o'rnatiladi. Sozlamani o'zgartirish yoki yangi versiyaga o'tish:
+
+```bash
+cd ~/chopet-autopost && git pull && sudo bash install.sh
+```
+Enter bossangiz, eski qiymat qoladi.
+
+Foydali buyruqlar:
+```bash
+sudo systemctl status chopet-autopost     # holati
+sudo journalctl -u chopet-autopost -f     # jonli log (chiqish: Ctrl+C)
+sudo bash install.sh --ochirish           # botni o'chirish (ma'lumotlar qoladi)
+```
+
+<details><summary>Qo'lda o'rnatish (dasturchi uchun: Docker yoki systemd)</summary>
+
+`.env.example` ni `.env` qilib nusxalang va to'ldiring (`chmod 600 .env`). Keyin yoki `docker compose -f deploy/docker-compose.yml up -d --build`, yoki venv + `deploy/autopost.service`. HTTPS uchun `deploy/Caddyfile.example` dagi blokni mavjud Caddyfile'ga **qo'shing**, uni almashtirmang: serverdagi boshqa saytlar o'chib qoladi.
+</details>
+
+## 5-qadam. Avval sinov rejimida ishga tushiring
+
+Sinov rejimida bot hamma narsani qiladi (so'raydi, tugmalar ishlaydi), lekin **Instagram'ga hech narsa yubormaydi**. Botga bir-ikki rasm yuborib, `/hozir` bilan sinab ko'ring.
+
+Hammasi to'g'ri bo'lsa, ishchi rejimga o'tish uchun skriptni qayta ishga tushiring va «Sinov rejimi yoqilsinmi?» savoliga **yo'q** deb javob bering:
+```bash
+cd ~/chopet-autopost && sudo bash install.sh
+```
+Skript Instagram tokeni va https manzilni so'raydi, Instagram'ga ulanishni tekshiradi, keyin botni ishchi rejimda qayta ishga tushiradi. https manzil bo'lmasa, sinov rejimida qoldiradi.
+
+---
+
+## 6-qadam. Statistika uchun Google Sheets (ixtiyoriy)
+
+Bu bo'lmasa ham statistika `/opt/chopet-autopost/data/insights.csv` ga yoziladi. Statistika va izohlar faqat ishchi rejimda ishlaydi.
+
+1. https://console.cloud.google.com da yangi loyiha yarating.
+2. **APIs & Services → Library** dan **Google Sheets API** ni yoqing.
+3. **IAM & Admin → Service Accounts → Create service account**. Yaratilgach, **Keys → Add key → JSON** bosing va faylni yuklab oling.
+4. Faylni serverga yuklang (masalan kompyuteringizdan `scp kalit.json root@server:/root/`). Bu faylni hech kimga yubormang.
+5. Google Drive'ingizda yangi jadval (Google Sheets) oching, masalan «Chop.et statistika». **Share** bosib service account email'ini (`...@...iam.gserviceaccount.com`) **Editor** qilib qo'shing.
+6. `sudo bash install.sh` ni qayta ishga tushiring: «Google Sheets jadvaliga ham yozilsinmi?» ga **ha** deb, jadval havolasini va kalit fayli yo'lini (`/root/kalit.json`) kiriting. Skript faylni bot papkasiga ko'chiradi va qaysi email'ga Share qilish kerakligini ko'rsatadi. Keyin `/root/kalit.json` ni o'chirib qo'ysangiz bo'ladi.
+
+Bot jadvalda «statistika» varag'ini ochib, har kuni har post uchun bitta qator qo'shadi: sana, post turi, havola, izohning boshi, reach, views, likes, comments, saved, shares, o'rtacha ko'rish vaqti (Reels), obunachilar. `/statistika` buyrug'i bilan hozir ham yozdirish mumkin.
+
+Jadval sizning Google Drive'ingizda bo'lgani uchun, men (Claude) uni ulangan Google Sheets orqali o'qib, qaysi mavzu ko'proq ko'rilayotganini aytib bera olaman.
+
+## 7-qadam. Izohlarga javob
+
+- Bot har 10 daqiqada yangi izohlarni tekshiradi. Birinchi ishga tushganda eski izohlarni faqat eslab qoladi, sizni bezovta qilmaydi.
+- Har yangi izoh Telegram'ga keladi: **✅ Javobni yuborish**, **✏️ O'zgartirish**, **⏭ O'tkazib yuborish**.
+- O'zgartirsangiz, yangi matn darhol chiqmaydi: yana «Javobni yuborish»ni bosasiz.
+- Javob qoralamasini **Google Gemini** yozadi (bepul). Kalitni https://aistudio.google.com/apikey dan Google hisobingiz bilan oling va o'rnatish skripti so'raganda kiriting (yoki `.env` dagi `GEMINI_API_KEY=` ga). Kalit bo'lmasa, javobni o'zingiz yozasiz. Bepul limit tugasa, o'sha izoh qoralamasiz keladi, bot ishlashda davom etadi. Model `GEMINI_MODEL` da (standart `gemini-3.5-flash-lite`); Google uni o'zgartirsa, shu qatorni almashtirasiz. `BRAND_NOTE` ga sahifa haqida 1-2 gap yozsangiz, qoralamalar aniqroq bo'ladi. Qoralama narx, muddat yoki manzilni o'ylab topmaydi, bunday savolga Direct'ga yozishni taklif qiladi.
+- Eslatma: Google bepul darajada yuborilgan matnlardan o'z mahsulotlarini yaxshilash uchun foydalanishi mumkin. Izohlar baribir ochiq matn, lekin maxfiy narsa yubormang.
+
+## Direct xabarlar
+
+Hozircha yo'q. Direct xabarlarni o'qish va javob berish uchun `instagram_business_manage_messages` ruxsati va Meta App Review (ko'rikdan o'tish) kerak, bu bir necha kun yoki hafta oladi. Keyin shu botga qo'shsa bo'ladi.
+
+---
+
+## Postlarni boshqa yo'l bilan qo'shish
+
+**Papka orqali** (katta videolar yoki men tayyorlagan kontent uchun): `/opt/chopet-autopost/data/inbox/` ichida har post uchun alohida papka oching:
+```
+/opt/chopet-autopost/data/inbox/2026-12-15-vizitka/
+    01.jpg
+    02.jpg
+    caption.txt     # izoh va heshteglar
+```
+Bot papkani 1 daqiqadan keyin navbatga oladi va `data/inbox/_olindi/` ga ko'chiradi. Shu yo'l bilan men (Claude) har kuni kontentni tayyorlab, shu papkaga qo'yib bera olaman; buni alohida yoqish kerak bo'ladi.
+
+**Buyruq qatori orqali:**
+```bash
+cd /opt/chopet-autopost
+sudo -u chopet .venv/bin/python -m autopost add --caption-file izoh.txt slayd-1.png slayd-2.png
+sudo -u chopet .venv/bin/python -m autopost list
+```
+Fayllar `chopet` foydalanuvchisi o'qiy oladigan joyda bo'lsin (masalan `/opt/chopet-autopost/data/`).
+
+---
+
+## Cheklovlar
+
+- Telegram bot **20 MB** dan katta faylni yuklab ololmaydi. Kattaroq videoni `data/inbox/` papkasi orqali qo'shing.
+- Gemini bepul limiti tugasa, izoh qoralamasiz keladi (javobni o'zingiz yozasiz), bot to'xtamaydi.
+- Karuselda ko'pi bilan **10** ta fayl. Hamma rasmlar birinchi rasm nisbatiga kesiladi (Chop.et slaydlari 4:5, mos keladi).
+- Instagram faqat JPEG rasm qabul qiladi: bot PNG ni o'zi JPEG ga o'giradi.
+- Reels: 9:16 (1080x1920), H.264 + AAC, 3 soniyadan 15 daqiqagacha.
+- Izoh 2200 belgi, ko'pi bilan 30 ta heshteg.
+- API orqali sutkasiga 100 tagacha post (kuniga 3 ta bemalol sig'adi).
+- Bot joylash paytida o'chib qolsa, o'sha postni qayta joylamaydi (ikki marta chiqib qolmasligi uchun): Instagram'ni tekshirib, «Qayta urinish»ni o'zingiz bosasiz.
+
+## Sozlamalar (`.env`)
+
+Asosiy sozlamalarni `install.sh` so'raydi. Quyidagilarni kerak bo'lsa `/opt/chopet-autopost/.env` da o'zgartirib, `sudo systemctl restart chopet-autopost` qilasiz.
+
+| O'zgaruvchi | Ma'nosi |
+|---|---|
+| `SLOTS` | Post vaqtlari, standart `09:00,14:00,19:00` |
+| `APPROVAL_LEAD_MINUTES` | So'rov necha daqiqa oldin kelsin (60). Kechqurun hammasini tasdiqlab qo'ymoqchi bo'lsangiz, kattaroq qiling |
+| `LATE_MINUTES` | Vaqti o'tgandan keyin ham necha daqiqagacha tasdiqlash mumkin (120) |
+| `DRY_RUN` | `1` — sinov, Instagram'ga hech narsa ketmaydi |
+| `INSIGHTS_TIME` | Statistika yoziladigan vaqt (23:30) |
+| `COMMENTS_POLL_MINUTES` | Izohlar necha daqiqada tekshirilsin (10) |
+| `GEMINI_MODEL` | Qoralama yozadigan Gemini modeli (`gemini-3.5-flash-lite`) |
+
+## Dasturchi uchun
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+Sinovlar Instagram va Telegram'ni soxta (mock) javoblar bilan tekshiradi. Kod tuzilishi: `service.py` (jadval va tasdiqlash), `instagram.py` (Instagram API), `bot.py` (Telegram), `web.py` (fayllarni Instagram'ga berish), `comments.py`, `insights.py`, `inbox.py`, `media.py`, `db.py` (SQLite).

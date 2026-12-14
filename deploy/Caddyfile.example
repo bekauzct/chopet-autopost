@@ -1,0 +1,5 @@
+# /etc/caddy/Caddyfile — Caddy https sertifikatni o'zi oladi (Let's Encrypt).
+# post.sizningdomen.uz o'rniga o'z subdomeningizni yozing va DNS da A yozuvni server IP siga qarating.
+post.sizningdomen.uz {
+    reverse_proxy 127.0.0.1:8080
+}

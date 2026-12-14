@@ -1,0 +1,16 @@
+# Ishga tushirish (autopost papkasida):  docker compose -f deploy/docker-compose.yml up -d --build
+services:
+  autopost:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    env_file: ../.env
+    environment:
+      DATA_DIR: /app/data
+      WEB_HOST: 0.0.0.0
+      GOOGLE_SERVICE_ACCOUNT_FILE: /app/data/google-key.json
+    volumes:
+      - ../data:/app/data
+    ports:
+      - "127.0.0.1:8080:8080"   # faqat Caddy orqali tashqariga chiqadi
+    restart: unless-stopped
