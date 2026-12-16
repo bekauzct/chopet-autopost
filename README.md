@@ -9,6 +9,7 @@ Qo'shimcha:
 - **Direct:** yangi xabarni javob qoralamasi bilan yuboradi, javob faqat siz bossangiz ketadi.
 - **Claude ulanishi:** botni Claude'ga connector qilib ulasangiz, Instagram'ni chatda boshqarasiz (8-qadam).
 - **Postni o'chirish:** Instagram'ni Facebook sahifaga ulasangiz, `/postlar` dagi tugma bilan postni o'chirasiz (9-qadam).
+- **Qo'lda panel:** Meta app tayyor bo'lguncha statistika, skrinshot va ish jurnalini `https://<subdomen>/panel/` ga o'zingiz kiritasiz; Meta app ulangach, statistika u yerga o'zi tushadi (10-qadam).
 
 **Eng qisqa yo'l:** 1–3-qadamlarda bot tokeni va Instagram tokenini oling, keyin serverda bitta buyruq bilan o'rnating (4-qadam). Skript hamma sozlamani o'zi so'raydi, kodga kirish shart emas.
 
@@ -186,6 +187,25 @@ Bilish kerak:
 - Sahifa topilmasa: Instagram rostdan sahifaga ulanganini tekshiring. Sahifa Business portfoliodagi bo'lsa, Explorer'da `business_management` ruxsatini ham qo'shing.
 - Direct xabarlar Instagram tokeni bilan qoladi: Facebook orqali Direct uchun Meta tasdiqlagan (verified) biznes kerak.
 
+## 10-qadam. Qo'lda boshqarish paneli (Meta app tayyor bo'lguncha)
+
+Instagram tokeni hali yo'q bo'lsa ham bot ishlaydi: Instagram statistikasini va qilgan ishlaringizni panelga qo'lda yozasiz, skrinshot yuklaysiz. Claude ulanishi yoqilgan bo'lsa, Claude panelni o'qiydi va skrinshotlarni ko'radi.
+
+1. https subdomen kerak (4-qadamdagi skript «HTTPS manzilni hozir sozlaymizmi?» deb so'raydi). Domen DNS'ida subdomenni server IP siga qarating.
+2. `sudo bash install.sh` → «Panel yoqilsinmi?» → **ha**, keyin panel parolini ikki marta yozing (kamida 10 belgi). Serverda faqat parolning xeshi saqlanadi.
+3. Brauzerda `https://<subdomen>/panel/` ni oching. Login so'ralganda nomiga `chopet`, parolga o'zingiznikini yozing. Telegram'da `/panel` buyrug'i ham manzilni beradi.
+
+Panelda:
+- **+ Statistika:** kunlik akkaunt raqamlari (obunachilar, reach, ko'rishlar, profil tashrifi va h.k.) va skrinshotlar. «1,2K» yoki «3 450» ko'rinishida yozsa bo'ladi.
+- **+ Post / Story:** har post yoki story statistikasi, havolasi va skrinshoti.
+- **+ Ish:** Instagram'da qilgan ishlaringiz jurnali (post joylandi, izohlarga javob berildi va h.k.).
+- **Yo'riqnoma:** qaysi raqam Instagram'ning qayerida turishi, Claude'dan nimani so'rash mumkinligi.
+- Bosh sahifada obunachilar grafigi, 7 va 30 kunlik o'zgarish, eng ko'p ko'rilgan postlar; hammasini CSV qilib yuklab olish mumkin.
+
+Claude bilan: «Chop.et panelidagi bugungi skrinshotlarni o'qib, raqamlarni yozib qo'y» yoki «oxirgi 30 kunda qaysi postlar yaxshi ishladi?» deb yozasiz. Claude panelga yozsa, Telegram'ga xabar keladi; Instagram'ga hech narsa joylamaydi.
+
+**Avtomatik rejimga o'tish:** Meta app va Instagram tokenini olgach (2–3-qadam), `git pull && sudo bash install.sh` qiling, tokenni kiriting va sinov rejimini o'chiring. Shundan keyin har kuni 23:30 da obunachilar va har post statistikasi panelga o'zi yoziladi («Meta API» belgisi bilan). Qo'lda yozuvlar o'chmaydi.
+
 ## Instagram API nima qila olmaydi
 
 Meta API'sining o'zi quyidagilarga ruxsat bermaydi, shuning uchun bot ham qila olmaydi:
@@ -245,6 +265,7 @@ Asosiy sozlamalarni `install.sh` so'raydi. Quyidagilarni kerak bo'lsa `/opt/chop
 | `DMS_ENABLED` | `0` — Direct kuzatilmaydi (standart `1`) |
 | `DMS_POLL_MINUTES` | Direct necha daqiqada tekshirilsin (5) |
 | `MCP_SECRET` | Claude ulanishi kaliti; bo'sh bo'lsa ulanish o'chiq |
+| `PANEL_PASSWORD_HASH` | Panel parolining xeshi (`install.sh` yozadi); bo'sh bo'lsa panel o'chiq |
 | `FB_PAGE_TOKEN`, `FB_USER_TOKEN` | Postni o'chirish uchun Facebook tokenlari (`install.sh` yozadi); bo'sh bo'lsa o'chirish o'chiq |
 
 ## Dasturchi uchun
@@ -253,4 +274,4 @@ Asosiy sozlamalarni `install.sh` so'raydi. Quyidagilarni kerak bo'lsa `/opt/chop
 pip install -r requirements-dev.txt
 python -m pytest -q
 ```
-Sinovlar Instagram va Telegram'ni soxta (mock) javoblar bilan tekshiradi. Kod tuzilishi: `service.py` (jadval va tasdiqlash), `instagram.py` (Instagram API), `bot.py` (Telegram), `web.py` (fayllarni Instagram'ga berish), `comments.py`, `dms.py` (Direct), `mcp.py` (Claude ulanishi), `insights.py`, `inbox.py`, `media.py`, `db.py` (SQLite).
+Sinovlar Instagram va Telegram'ni soxta (mock) javoblar bilan tekshiradi. Kod tuzilishi: `service.py` (jadval va tasdiqlash), `instagram.py` (Instagram API), `bot.py` (Telegram), `web.py` (fayllarni Instagram'ga berish), `comments.py`, `dms.py` (Direct), `mcp.py` (Claude ulanishi), `panel.py` va `panel_web.py` (qo'lda panel), `insights.py`, `inbox.py`, `media.py`, `db.py` (SQLite).

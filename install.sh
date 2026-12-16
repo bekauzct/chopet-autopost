@@ -418,6 +418,22 @@ if yesno "HTTPS manzilni hozir sozlaymizmi?" "$setup_proxy"; then
                     { print }' "$SITE" >"$SITE.tmp" && cat "$SITE.tmp" >"$SITE" && rm -f "$SITE.tmp"
                 info "nginx: /mcp/ yo'li qo'shildi (Claude ulanishi uchun)."
             fi
+            if ! grep -q 'location /panel' "$SITE"; then
+                # qo'lda boshqarish paneli uchun /panel yo'li (eski o'rnatishdan qolgan fayl)
+                awk -v port="$WEB_PORT" '
+                    !done && /location \/ \{/ {
+                        print "    location /panel {"
+                        print "        proxy_pass http://127.0.0.1:" port ";"
+                        print "        proxy_set_header Host $host;"
+                        print "        proxy_set_header X-Real-IP $remote_addr;"
+                        print "        proxy_read_timeout 300s;"
+                        print "        client_max_body_size 90m;"
+                        print "    }"
+                        done = 1
+                    }
+                    { print }' "$SITE" >"$SITE.tmp" && cat "$SITE.tmp" >"$SITE" && rm -f "$SITE.tmp"
+                info "nginx: /panel yo'li qo'shildi (qo'lda boshqarish paneli)."
+            fi
             if nginx -t >/dev/null 2>&1; then
                 systemctl reload nginx
             else
@@ -430,7 +446,8 @@ if yesno "HTTPS manzilni hozir sozlaymizmi?" "$setup_proxy"; then
             [[ -f $SITE ]] && { backup=$(mktemp); cp -a "$SITE" "$backup"; }
             cat >"$SITE" <<NGX
 # $APP: faqat Chop.et avto-post boti uchun. Boshqa saytlarga ta'sir qilmaydi.
-# Ochiq yo'llar: /m/ (post fayllari, vaqtincha), /health va /mcp/<maxfiy kalit> (Claude uchun).
+# Ochiq yo'llar: /m/ (post fayllari, vaqtincha), /health, /mcp/<maxfiy kalit> (Claude uchun)
+# va /panel/ (qo'lda boshqarish paneli, parol bilan).
 server {
     listen 80;
     listen [::]:80;
@@ -451,6 +468,14 @@ server {
         proxy_set_header Host \$host;
         proxy_read_timeout 120s;
         access_log off;
+    }
+    # Qo'lda boshqarish paneli (parol so'raydi). Skrinshot yuklash uchun katta hajm.
+    location /panel {
+        proxy_pass http://127.0.0.1:$WEB_PORT;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_read_timeout 300s;
+        client_max_body_size 90m;
     }
     location / {
         return 404;
@@ -540,6 +565,34 @@ else
     MCP_SECRET=""
 fi
 
+say "Qo'lda boshqarish paneli"
+info "Meta app tayyor bo'lguncha Instagram statistikasini, skrinshotlarni va qilgan ishlaringizni"
+info "shu panelga kiritasiz: https://<subdomen>/panel/. Meta app ulangach, statistika u yerga o'zi tushadi."
+PANEL_PASSWORD_HASH=$(get_env PANEL_PASSWORD_HASH)
+if yesno "Panel yoqilsinmi?" ha; then
+    if [[ -n $PANEL_PASSWORD_HASH ]] && ! yesno "Panel parolini o'zgartirasizmi?" yoq; then
+        info "Panel paroli o'zgarmadi."
+    else
+        while true; do
+            p1=$(ask_secret "Panel uchun yangi parol (kamida 10 belgi, bo'sh joysiz)" "")
+            if (( ${#p1} < 10 )); then warn "parol kamida 10 belgi bo'lsin."; continue; fi
+            p2=$(ask_secret "Parolni qayta yozing" "")
+            if [[ $p1 != "$p2" ]]; then warn "ikki parol bir xil emas."; continue; fi
+            # parol buyruq qatoriga chiqmasin: python'ga stdin orqali beriladi, faqat xeshi saqlanadi
+            PANEL_PASSWORD_HASH=$(printf '%s' "$p1" | python3 -c '
+import hashlib, secrets, sys
+pw = sys.stdin.read().encode(); salt = secrets.token_hex(16); it = 200000
+print(f"pbkdf2:{it}:{salt}:" + hashlib.pbkdf2_hmac("sha256", pw, bytes.fromhex(salt), it).hex())')
+            p1=""; p2=""
+            info "Parol saqlandi (faqat xeshi). Brauzer login so'rasa: istalgan nom, masalan chopet, va shu parol."
+            break
+        done
+    fi
+    [[ $PUBLIC_BASE_URL =~ ^https:// ]] || warn "Panel https subdomen orqali ochiladi (5-qadam). Subdomen sozlanmaguncha ochilmaydi."
+else
+    PANEL_PASSWORD_HASH=""
+fi
+
 GOOGLE_SHEET_ID=$(get_env GOOGLE_SHEET_ID)
 KEYFILE=$DATA_DIR/google-key.json
 info "Kunlik statistika har doim $DATA_DIR/insights.csv ga yoziladi. Google Sheets ixtiyoriy (qo'llanma 6-qadam)."
@@ -595,6 +648,7 @@ tmp=$(mktemp)
     echo "DMS_ENABLED=$(keep DMS_ENABLED 1)"
     echo "DMS_POLL_MINUTES=$(keep DMS_POLL_MINUTES 5)"
     echo "MCP_SECRET=$MCP_SECRET"
+    echo "PANEL_PASSWORD_HASH=$PANEL_PASSWORD_HASH"
     echo "FB_API_VERSION=$FB_API_VERSION"
     echo "FB_APP_ID=$FB_APP_ID"
     echo "FB_PAGE_ID=$FB_PAGE_ID"
@@ -680,5 +734,12 @@ nomiga Chop.et Instagram deb yozing va shu manzilni qo'ying:
 
 ${Y}Bu manzil kalit vazifasini bajaradi: uni chatga, Telegram'ga yoki boshqa joyga yubormang.${N}
 Yangi kalit kerak bo'lsa: .env dagi MCP_SECRET qatorini o'chirib, install.sh ni qayta ishga tushiring.
+EOF
+fi
+if [[ -n $PANEL_PASSWORD_HASH && $PUBLIC_BASE_URL =~ ^https:// ]]; then
+    cat <<EOF
+
+${B}Qo'lda boshqarish paneli:${N} $PUBLIC_BASE_URL/panel/
+Brauzer login so'raydi: nomiga chopet, parolga o'zingiz qo'ygan parolni yozing. Telegram'da /panel ham shu manzilni beradi.
 EOF
 fi

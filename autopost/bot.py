@@ -40,6 +40,7 @@ HELP = (
     "/statistika — statistikani hozir yig'ib jadvalga yozish\n"
     "/postlar — Instagram'dagi oxirgi postlar: izohlarni yopish yoki ochish, postni o'chirish (Facebook ulangan bo'lsa)\n"
     "/hisob — obunachilar va postlar soni\n"
+    "/panel — qo'lda statistika paneli manzili\n"
     "/story — keyingi yuborgan faylingiz story bo'ladi\n"
     "/bekor — izoh yozishni bekor qilish"
 )
@@ -174,6 +175,18 @@ def build_router(service: AutoPost, owner_id: int, comments=None, insights=None,
         state["story"] = True
         await m.answer("Keyingi yuborgan bitta rasm yoki videongiz story bo'lib navbatga tushadi. "
                        "Bekor qilish: /bekor")
+
+    @router.message(Command("panel"))
+    async def panel_cmd(m: Message):
+        cfg = service.cfg
+        if not getattr(cfg, "panel_password_hash", ""):
+            await m.answer("Panel o'chiq. Serverda sudo bash install.sh → «Panel yoqilsinmi?» → ha.")
+            return
+        if not cfg.public_base_url.startswith("https://"):
+            await m.answer("Panel https subdomen orqali ochiladi. install.sh da subdomenni sozlang.")
+            return
+        await m.answer(f"Panel: {html.escape(cfg.public_base_url)}/panel/\nParolni install.sh da o'zingiz qo'ygansiz.",
+                       disable_web_page_preview=True)
 
     @router.message(Command("hisob"))
     async def account_cmd(m: Message):

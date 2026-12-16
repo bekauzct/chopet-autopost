@@ -42,6 +42,7 @@ async def run(cfg: Config) -> None:
     from .drafter import make_drafter
     from .insights import CsvSink, InsightsCollector, SheetsSink
     from .service import AutoPost
+    from .panel import PanelStore
     from .web import start_web
 
     db = DB(cfg.db_path)
@@ -54,6 +55,7 @@ async def run(cfg: Config) -> None:
     await service.recover()
 
     comments = insights = dms = None
+    panel_store = PanelStore(db, cfg.data_dir / "panel")
     drafter = make_drafter(cfg.gemini_api_key, cfg.brand_note, cfg.gemini_model)
     if not cfg.dry_run and cfg.dms_enabled:
         dms = DMWatcher(db, ig, notifier, drafter)
@@ -68,14 +70,19 @@ async def run(cfg: Config) -> None:
                 sinks.append(SheetsSink(cfg.google_sheet_id, cfg.google_creds_file))
             except Exception:  # noqa: BLE001
                 log.exception("Google Sheets ulanmadi, faqat CSV ga yoziladi")
-        insights = InsightsCollector(cfg, db, ig, notifier, sinks)
+        insights = InsightsCollector(cfg, db, ig, notifier, sinks, panel=panel_store)
 
     dp = Dispatcher()
     dp.include_router(build_router(service, cfg.owner_id, comments, insights, dms))
-    mcp = MCPServer(service, comments, dms) if len(cfg.mcp_secret) >= 24 else None
+    mcp = MCPServer(service, comments, dms, panel=panel_store) if len(cfg.mcp_secret) >= 24 else None
+    panel = None
+    if cfg.panel_password_hash:
+        from .panel_web import Panel
+        panel = Panel(panel_store, cfg.panel_password_hash, cfg.tz, auto=insights is not None)
+        log.info("Qo'lda boshqarish paneli yoqilgan: /panel/")
     if mcp:
         log.info("Claude uchun MCP yoqilgan: /mcp/<MCP_SECRET>")
-    runner = await start_web(db, cfg.web_host, cfg.web_port, mcp, cfg.mcp_secret)
+    runner = await start_web(db, cfg.web_host, cfg.web_port, mcp, cfg.mcp_secret, panel)
 
     async def loop():
         last_comments = last_dms = 0.0

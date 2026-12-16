@@ -57,13 +57,14 @@ class SheetsSink:
 
 
 class InsightsCollector:
-    def __init__(self, cfg, db, ig, notifier, sinks: list, media_limit: int = 25):
+    def __init__(self, cfg, db, ig, notifier, sinks: list, media_limit: int = 25, panel=None):
         self.cfg = cfg
         self.db = db
         self.ig = ig
         self.notifier = notifier
         self.sinks = sinks
         self.media_limit = media_limit
+        self.panel = panel  # PanelStore: avtomatik rejimda statistika panelga ham yoziladi
 
     def due(self, now: datetime) -> bool:
         local = now.astimezone(self.cfg.tz)
@@ -106,6 +107,12 @@ class InsightsCollector:
             except Exception as e:  # noqa: BLE001
                 log.exception("Statistikani yozib bo'lmadi")
                 errors.append(f"{type(s).__name__}: {e}")
+        if self.panel is not None:
+            try:
+                self.panel.import_insights(rows)
+            except Exception as e:  # noqa: BLE001
+                log.exception("Statistika panelga yozilmadi")
+                errors.append(f"Panel: {e}")
         self.db.set("insights_last_date", now.astimezone(self.cfg.tz).date().isoformat())
         msg = f"📊 Statistika yozildi: {len(rows)} ta post."
         top = max(rows, key=lambda r: r[7] if isinstance(r[7], (int, float)) else -1, default=None)

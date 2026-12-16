@@ -18,7 +18,7 @@ CONTENT_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".mp4": "video/mp4
                  ".mov": "video/quicktime", ".m4v": "video/mp4"}
 
 
-def make_app(db: DB, mcp=None, mcp_secret: str = "") -> web.Application:
+def make_app(db: DB, mcp=None, mcp_secret: str = "", panel=None) -> web.Application:
     async def media(request: web.Request) -> web.StreamResponse:
         post = db.get_by_token(request.match_info["token"])
         name = request.match_info["name"]
@@ -53,11 +53,13 @@ def make_app(db: DB, mcp=None, mcp_secret: str = "") -> web.Application:
     app.router.add_get("/m/{token}/{name}", media)
     app.router.add_get("/health", health)
     app.router.add_route("*", "/mcp/{secret}", mcp_endpoint)
+    if panel is not None:
+        panel.routes(app)          # /panel/ (parol bilan)
     return app
 
 
-async def start_web(db: DB, host: str, port: int, mcp=None, mcp_secret: str = "") -> web.AppRunner:
-    runner = web.AppRunner(make_app(db, mcp, mcp_secret))
+async def start_web(db: DB, host: str, port: int, mcp=None, mcp_secret: str = "", panel=None) -> web.AppRunner:
+    runner = web.AppRunner(make_app(db, mcp, mcp_secret, panel))
     await runner.setup()
     await web.TCPSite(runner, host, port).start()
     return runner
